@@ -204,9 +204,7 @@ void listen_button(Button* button)
 
     if (raw == LOW && (uint8_t)prev == HIGH)
     {
-      Serial.println("BUTTON PRESSED");
       button->change_mode();
-      Serial.printf("mode: %d; state: %d;\n", button->mode(), button->status());
     }
   }
 }
