@@ -8,6 +8,9 @@ constexpr uint32_t BLINK_INTERVAL = 1000;
 enum class ComponentStatus { OFF, ON };
 enum class ButtonMode { OFF, STEADY, BLINKY };
 
+static uint32_t last_toggle_ms = 0;
+static uint32_t last_change_ms = 0;
+
 class LedGlobalConfig
 {
   static const int blink_sequency_longevity = 3;
@@ -95,6 +98,11 @@ class Button
       this->_status = status;
     }
 
+    void set_prev(ComponentStatus status)
+    {
+      this->_status_prev = status;
+    }
+
     void change_mode()
     {
       switch (this->_mode)
@@ -110,51 +118,76 @@ class Button
     }
 };
 
-void blink(Led* led)
-{
-  static uint32_t last_toggle_ms = 0;
-  uint32_t now = millis();
 
+
+void blink_off(Led* led)
+{
+  if (led->status() == ComponentStatus::ON)
+  {
+    led->set(ComponentStatus::OFF);
+    digitalWrite(led->pin(), LOW);
+  }
+}
+
+void blink_steady(Led* led, uint32_t now)
+{
   if (now - last_toggle_ms >= BLINK_INTERVAL)
   {
     last_toggle_ms = now;
    
-    Serial.printf("led status before: %d\n", led->status());
-
     ComponentStatus status = led->status() == ComponentStatus::ON ? ComponentStatus::OFF : ComponentStatus::ON;
     led->set(status);
-
-    Serial.printf("led status after: %d\n", led->status());
 
     digitalWrite(led->pin(), (uint8_t)status);
   }
 }
 
+void blink_blinky(Led* led, uint32_t now)
+{
+
+}
+
+void handle_led(Led* led, Button* button)
+{
+  uint32_t now = millis();
+
+  switch (button->mode())
+  {
+    case ButtonMode::STEADY:
+      blink_steady(led, now);
+      break;
+    case ButtonMode::BLINKY:
+      blink_blinky(led, now);
+      break;
+    default:
+      blink_off(led);
+      break;
+  }
+}
+
 void listen_button(Button* button)
 {
-  static uint32_t last_change_ms = 0;
+  uint32_t now = millis();
+  uint8_t raw = digitalRead(button->pin());
 
-  uint8_t button_state = digitalRead(button->pin());
-
-  if (button_state != (uint8_t)button->status())
+  if (raw != (uint8_t)button->status_prev())
   {
-    last_change_ms = millis();
+    last_change_ms = now;
+    button->set_prev((ComponentStatus)raw);
   }
 
-  if (millis() - last_change_ms > DEBOUNCE_MS)
+  if ((now - last_change_ms) > DEBOUNCE_MS && raw != (uint8_t)button->status())
   {
-    uint8_t button_state_prev = (uint8_t)button->status_prev();
-    
-    if (button_state == LOW && button_state_prev == HIGH)
+    ComponentStatus prev = button->status();
+    button->set((ComponentStatus)raw);
+
+    if (raw == LOW && (uint8_t)prev == HIGH)
     {
-      Serial.println("STOP");
+      Serial.println("BUTTON PRESSED");
       button->change_mode();
+      Serial.printf("mode: %d; state: %d;\n", button->mode(), button->status());
     }
-
-    button->set((ComponentStatus)button_state);
   }
-
-  
 }
 
 Led led{ LED_PIN, ComponentStatus::OFF };
@@ -170,6 +203,6 @@ void setup()
 
 void loop() 
 {
-  blink(&led);
+  handle_led(&led, &button);
   listen_button(&button);
 }
