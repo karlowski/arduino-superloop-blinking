@@ -10,11 +10,14 @@ enum class ButtonMode { OFF, STEADY, BLINKY };
 
 static uint32_t last_toggle_ms = 0;
 static uint32_t last_change_ms = 0;
+static uint32_t last_blinky_toggle_ms = 0;
+static uint8_t blinky_toggle_count = 0;
 
 class LedGlobalConfig
 {
-  static const int blink_sequency_longevity = 3;
-  static const int blink_pause_ms = 200;
+  public:
+    static const int blink_sequency_longevity = 3;
+    static const int blink_pause_ms = 200;
 };
 
 class Led
@@ -144,7 +147,25 @@ void blink_steady(Led* led, uint32_t now)
 
 void blink_blinky(Led* led, uint32_t now)
 {
+  uint8_t toggles_per_sequence = LedGlobalConfig::blink_sequency_longevity * 2;
+  uint32_t interval = blinky_toggle_count >= toggles_per_sequence ? BLINK_INTERVAL : LedGlobalConfig::blink_pause_ms;
 
+  if (now - last_blinky_toggle_ms >= interval)
+  {
+    last_blinky_toggle_ms = now;
+
+    if (blinky_toggle_count >= toggles_per_sequence)
+    {
+      blinky_toggle_count = 0;
+      digitalWrite(led->pin(), LOW);
+    }
+
+    ComponentStatus status = led->status() == ComponentStatus::ON ? ComponentStatus::OFF : ComponentStatus::ON;
+    led->set(status);
+    digitalWrite(led->pin(), (uint8_t)status);
+
+    blinky_toggle_count++;
+  }
 }
 
 void handle_led(Led* led, Button* button)
